@@ -16,9 +16,6 @@ button{cursor:pointer}
 button.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .row{display:flex;gap:8px;margin-bottom:10px}
 .row>input{flex:1;min-width:0}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
-.tabs button{white-space:nowrap;border-radius:99px;padding:6px 14px}
-.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
 h2{margin:0 0 6px;font-size:.85rem;letter-spacing:.06em;color:var(--acc)}
 li{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
@@ -29,6 +26,12 @@ ul{list-style:none;margin:0;padding:0}
 .empty{color:var(--mute);text-align:center;padding:24px}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(92vw,360px);padding:18px}
 dialog::backdrop{background:#0008}
+.dd{position:relative}
+.dd summary{list-style:none;cursor:pointer;background:var(--acc);color:#fff;border-radius:10px;padding:10px 12px;white-space:nowrap}
+.dd summary::-webkit-details-marker{display:none}
+.dd div{position:absolute;right:0;top:calc(100% + 4px);z-index:1;display:flex;flex-direction:column;min-width:160px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 4px 16px #0003}
+.dd div button{border:0;text-align:left;padding:8px 10px}
+.dd div button:hover{background:var(--bg)}
 footer{display:flex;gap:8px;justify-content:center;margin-top:16px}
 footer button{font-size:.85rem;color:var(--mute)}
 </style>
@@ -41,8 +44,24 @@ footer button{font-size:.85rem;color:var(--mute)}
   </div>
   <div class="row">
     <input id="q" placeholder="🔍 Tìm món…">
-    <button class="p" id="open">＋ Thêm món</button>
+    <details class="dd" id="menu">
+      <summary>＋ Thêm ▾</summary>
+      <div>
+        <button id="open">🍲 Món ăn</button>
+        <button id="openCat">📂 Danh mục</button>
+      </div>
+    </details>
   </div>
+  <dialog id="catDlg">
+    <form id="catForm" method="dialog">
+      <h3 style="margin:0 0 12px">Thêm danh mục mới</h3>
+      <input id="catName" placeholder="Tên danh mục…" required style="width:100%;margin-bottom:14px">
+      <div class="row" style="justify-content:flex-end;margin:0">
+        <button type="button" id="catCancel">Hủy</button>
+        <button class="p">Thêm</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="dlg">
     <form id="add" method="dialog">
       <h3 id="ttl" style="margin:0 0 12px"></h3>
@@ -74,7 +93,7 @@ footer button{font-size:.85rem;color:var(--mute)}
       </div>
     </form>
   </dialog>
-  <div class="tabs" id="tabs"></div>
+  <select id="tabs" style="width:100%;margin-bottom:10px" aria-label="Lọc theo danh mục"></select>
   <div id="list"></div>
   <footer>
     <button id="exp">Xuất</button>
@@ -82,7 +101,7 @@ footer button{font-size:.85rem;color:var(--mute)}
   </footer>
 </main>
 <script>
-const CATS=['KHO','CANH','XÀO, RANG','LUỘC, HẤP','NƯỚNG','CHIÊN','GỎI, LẨU','TRÁNG MIỆNG','NƯỚC CHẤM'];
+let CATS=['KHO','CANH','XÀO, RANG','LUỘC, HẤP','NƯỚNG','CHIÊN','GỎI, LẨU','TRÁNG MIỆNG','NƯỚC CHẤM'];
 // Dữ liệu gốc lấy từ LIST THỰC ĐƠN-B.xlsx
 const SEED={
 'KHO':['Ếch kho sả','Sườn chua ngọt','Tôm kho'],
@@ -96,17 +115,19 @@ const KEY='monan';
 let dishes; // [{n,c}]
 try{dishes=JSON.parse(localStorage.getItem(KEY))}catch{}
 if(!Array.isArray(dishes))dishes=Object.entries(SEED).flatMap(([c,a])=>a.map(n=>({n,c})));
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(dishes))}catch{}};
+try{const c=JSON.parse(localStorage.getItem(KEY+'-cats'));if(Array.isArray(c))CATS=c}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(dishes));localStorage.setItem(KEY+'-cats',JSON.stringify(CATS))}catch{}};
 const $=id=>document.getElementById(id);
 let tab='';
-$('cat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
 const esc=s=>s.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 function render(){
-  $('tabs').innerHTML=['',...CATS].map(c=>`<button class="${c===tab?'on':''}" data-c="${esc(c)}">${c||'Tất cả'}</button>`).join('');
+  $('cat').innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join('');
+  $('tabs').innerHTML=['',...CATS].map(c=>`<option value="${esc(c)}">${c?esc(c):'📂 Tất cả danh mục'}</option>`).join('');
+  $('tabs').value=tab;
   const q=$('q').value.trim().toLowerCase();
   const out=CATS.filter(c=>!tab||c===tab).map(c=>{
     const items=dishes.map((d,i)=>({...d,i})).filter(d=>d.c===c&&d.n.toLowerCase().includes(q));
-    return items.length?`<section><h2>${c} (${items.length})</h2><ul>${items.map(d=>`<li><span>${esc(d.n)}</span><button data-e="${d.i}" title="Sửa">✏️</button><button data-d="${d.i}" title="Xóa">🗑️</button></li>`).join('')}</ul></section>`:'';
+    return items.length?`<section><h2>${esc(c)} (${items.length})</h2><ul>${items.map(d=>`<li><span>${esc(d.n)}</span><button data-e="${d.i}" title="Sửa">✏️</button><button data-d="${d.i}" title="Xóa">🗑️</button></li>`).join('')}</ul></section>`:'';
   }).join('');
   $('list').innerHTML=out||'<p class="empty">Không có món nào.</p>';
 }
@@ -126,7 +147,16 @@ $('add').onsubmit=()=>{ // method=dialog tự đóng modal
   save(); render();
 };
 $('q').oninput=render;
-$('tabs').onclick=e=>{const c=e.target.dataset.c; if(c!==undefined){tab=c;render()}};
+$('tabs').onchange=e=>{tab=e.target.value;render()};
+// đóng menu khi bấm bất kỳ đâu (kể cả mục trong menu), trừ nút mở menu
+document.addEventListener('click',e=>{if(!$('menu').querySelector('summary').contains(e.target))$('menu').open=false});
+$('openCat').onclick=()=>{$('catName').value='';$('catDlg').showModal();$('catName').focus()};
+$('catCancel').onclick=()=>$('catDlg').close();
+$('catForm').onsubmit=e=>{
+  const c=$('catName').value.trim().toLocaleUpperCase('vi'); if(!c)return;
+  if(CATS.includes(c)){e.preventDefault();return alert('Danh mục đã có.')} // giữ hộp thoại mở để sửa tên
+  CATS.push(c);tab=c;save();render();
+};
 $('list').onclick=e=>{
   const {e:ed,d:del}=e.target.dataset;
   if(ed!==undefined)openDlg(+ed);
@@ -157,8 +187,9 @@ $('imp').onclick=()=>{
   f.onchange=async()=>{
     try{
       const d=JSON.parse(await f.files[0].text());
-      if(!Array.isArray(d)||!d.every(x=>typeof x.n==='string'&&CATS.includes(x.c)))throw 0;
-      if(confirm('Thay toàn bộ danh sách hiện tại bằng '+d.length+' món?')){dishes=d;save();render()}
+      if(!Array.isArray(d)||!d.every(x=>typeof x.n==='string'&&typeof x.c==='string'&&x.c))throw 0;
+      // danh mục lạ trong file nhập được thêm vào danh sách
+      if(confirm('Thay toàn bộ danh sách hiện tại bằng '+d.length+' món?')){dishes=d;CATS=[...new Set([...CATS,...d.map(x=>x.c)])];save();render()}
     }catch{alert('File không hợp lệ.')}
   };
   f.click();
