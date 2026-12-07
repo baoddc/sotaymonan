@@ -20,7 +20,8 @@ button.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .tabs button{white-space:nowrap;border-radius:99px;padding:6px 14px}
 .tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
-h2{margin:0 0 6px;font-size:.85rem;letter-spacing:.06em;color:var(--acc)}
+h2{margin:0 0 6px;font-size:.85rem;letter-spacing:.06em;color:var(--acc);display:flex;align-items:center}
+h2 button{margin-left:auto;border:0;background:none;padding:2px 8px}
 li{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
 li:first-child{border-top:0}
 li span{flex:1}
@@ -77,7 +78,7 @@ footer button{font-size:.85rem;color:var(--mute)}
   </dialog>
   <dialog id="del">
     <form method="dialog">
-      <h3 style="margin:0 0 8px">Xóa món?</h3>
+      <h3 id="delTtl" style="margin:0 0 8px"></h3>
       <p id="delName" style="margin:0 0 14px;color:var(--mute)"></p>
       <div class="row" style="justify-content:flex-end;margin:0">
         <button value="no">Hủy</button>
@@ -118,7 +119,8 @@ function render(){
   const q=$('q').value.trim().toLowerCase();
   const out=CATS.filter(c=>!tab||c===tab).map(c=>{
     const items=dishes.map((d,i)=>({...d,i})).filter(d=>d.c===c&&d.n.toLowerCase().includes(q));
-    return items.length?`<section><h2>${esc(c)} (${items.length})</h2><ul>${items.map(d=>`<li><span>${esc(d.n)}</span><button data-e="${d.i}" title="Sửa">✏️</button><button data-d="${d.i}" title="Xóa">🗑️</button></li>`).join('')}</ul></section>`:'';
+    // danh mục trống chỉ hiện khi đang chọn tab đó, để vẫn xóa được
+    return items.length||tab===c?`<section><h2>${esc(c)} (${items.length})<button data-x="${esc(c)}" title="Xóa danh mục">🗑️</button></h2>${items.length?`<ul>${items.map(d=>`<li><span>${esc(d.n)}</span><button data-e="${d.i}" title="Sửa">✏️</button><button data-d="${d.i}" title="Xóa">🗑️</button></li>`).join('')}</ul>`:'<p class="empty" style="padding:8px">Chưa có món.</p>'}</section>`:'';
   }).join('');
   $('list').innerHTML=out||'<p class="empty">Không có món nào.</p>';
 }
@@ -147,13 +149,19 @@ $('catForm').onsubmit=e=>{
   CATS.push(c);tab=c;save();render();
 };
 $('list').onclick=e=>{
-  const {e:ed,d:del}=e.target.dataset;
+  const {e:ed,d:del,x:c}=e.target.dataset;
   if(ed!==undefined)openDlg(+ed);
-  else if(del!==undefined){delIdx=+del;$('delName').textContent=dishes[del].n;$('del').showModal()}
+  else if(del!==undefined)askDel('Xóa món?',dishes[del].n,()=>dishes.splice(+del,1));
+  else if(c!==undefined){
+    if(CATS.length===1)return alert('Phải còn ít nhất 1 danh mục.');
+    const n=dishes.filter(d=>d.c===c).length;
+    askDel('Xóa danh mục?',c+(n?` và ${n} món trong đó`:''),()=>{CATS=CATS.filter(x=>x!==c);dishes=dishes.filter(d=>d.c!==c);if(tab===c)tab=''});
+  }
 };
-let delIdx;
+let delFn; // việc cần làm khi bấm "Xóa" trong hộp thoại xác nhận
+function askDel(ttl,text,fn){$('delTtl').textContent=ttl;$('delName').textContent=text;delFn=fn;$('del').showModal()}
 $('del').onclose=()=>{
-  if($('del').returnValue==='yes'){dishes.splice(delIdx,1);save();render()}
+  if($('del').returnValue==='yes'){delFn();save();render()}
   $('del').returnValue=''; // reset để Esc không tái dùng giá trị cũ
 };
 function suggest(){
