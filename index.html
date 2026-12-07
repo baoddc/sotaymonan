@@ -16,6 +16,9 @@ button{cursor:pointer}
 button.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .row{display:flex;gap:8px;margin-bottom:10px}
 .row>input{flex:1;min-width:0}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
+.tabs button{white-space:nowrap;border-radius:99px;padding:6px 14px}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
 h2{margin:0 0 6px;font-size:.85rem;letter-spacing:.06em;color:var(--acc)}
 li{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
@@ -26,12 +29,6 @@ ul{list-style:none;margin:0;padding:0}
 .empty{color:var(--mute);text-align:center;padding:24px}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(92vw,360px);padding:18px}
 dialog::backdrop{background:#0008}
-.dd{position:relative}
-.dd summary{list-style:none;cursor:pointer;background:var(--acc);color:#fff;border-radius:10px;padding:10px 12px;white-space:nowrap}
-.dd summary::-webkit-details-marker{display:none}
-.dd div{position:absolute;right:0;top:calc(100% + 4px);z-index:1;display:flex;flex-direction:column;min-width:160px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 4px 16px #0003}
-.dd div button{border:0;text-align:left;padding:8px 10px}
-.dd div button:hover{background:var(--bg)}
 footer{display:flex;gap:8px;justify-content:center;margin-top:16px}
 footer button{font-size:.85rem;color:var(--mute)}
 </style>
@@ -44,13 +41,8 @@ footer button{font-size:.85rem;color:var(--mute)}
   </div>
   <div class="row">
     <input id="q" placeholder="🔍 Tìm món…">
-    <details class="dd" id="menu">
-      <summary>＋ Thêm ▾</summary>
-      <div>
-        <button id="open">🍲 Món ăn</button>
-        <button id="openCat">📂 Danh mục</button>
-      </div>
-    </details>
+    <button class="p" id="open">＋ Thêm món</button>
+    <button class="p" id="openCat">＋ Danh mục</button>
   </div>
   <dialog id="catDlg">
     <form id="catForm" method="dialog">
@@ -93,7 +85,7 @@ footer button{font-size:.85rem;color:var(--mute)}
       </div>
     </form>
   </dialog>
-  <select id="tabs" style="width:100%;margin-bottom:10px" aria-label="Lọc theo danh mục"></select>
+  <div class="tabs" id="tabs"></div>
   <div id="list"></div>
   <footer>
     <button id="exp">Xuất</button>
@@ -122,8 +114,7 @@ let tab='';
 const esc=s=>s.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 function render(){
   $('cat').innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join('');
-  $('tabs').innerHTML=['',...CATS].map(c=>`<option value="${esc(c)}">${c?esc(c):'📂 Tất cả danh mục'}</option>`).join('');
-  $('tabs').value=tab;
+  $('tabs').innerHTML=['',...CATS].map(c=>`<button class="${c===tab?'on':''}" data-c="${esc(c)}">${c?esc(c):'Tất cả'}</button>`).join('');
   const q=$('q').value.trim().toLowerCase();
   const out=CATS.filter(c=>!tab||c===tab).map(c=>{
     const items=dishes.map((d,i)=>({...d,i})).filter(d=>d.c===c&&d.n.toLowerCase().includes(q));
@@ -147,9 +138,7 @@ $('add').onsubmit=()=>{ // method=dialog tự đóng modal
   save(); render();
 };
 $('q').oninput=render;
-$('tabs').onchange=e=>{tab=e.target.value;render()};
-// đóng menu khi bấm bất kỳ đâu (kể cả mục trong menu), trừ nút mở menu
-document.addEventListener('click',e=>{if(!$('menu').querySelector('summary').contains(e.target))$('menu').open=false});
+$('tabs').onclick=e=>{const c=e.target.dataset.c; if(c!==undefined){tab=c;render()}};
 $('openCat').onclick=()=>{$('catName').value='';$('catDlg').showModal();$('catName').focus()};
 $('catCancel').onclick=()=>$('catDlg').close();
 $('catForm').onsubmit=e=>{
@@ -168,10 +157,12 @@ $('del').onclose=()=>{
   $('del').returnValue=''; // reset để Esc không tái dùng giá trị cũ
 };
 function suggest(){
-  // 1 món ngẫu nhiên cho mỗi nhóm chính
-  const rows=['KHO','CANH','XÀO, RANG','CHIÊN'].flatMap(c=>{
+  // 4 danh mục ngẫu nhiên (khác nhau, có món), mỗi danh mục 1 món ngẫu nhiên; hiển thị theo thứ tự danh mục
+  const cs=CATS.filter(c=>dishes.some(d=>d.c===c)).map(c=>[Math.random(),c]).sort((a,b)=>a[0]-b[0]).slice(0,4).map(x=>x[1])
+    .sort((a,b)=>CATS.indexOf(a)-CATS.indexOf(b));
+  const rows=cs.map(c=>{
     const a=dishes.filter(d=>d.c===c);
-    return a.length?[`<li><span><b>${c}</b>: ${esc(a[Math.random()*a.length|0].n)}</span></li>`]:[];
+    return `<li><span><b>${esc(c)}</b>: ${esc(a[Math.random()*a.length|0].n)}</span></li>`;
   });
   $('sugList').innerHTML=rows.join('')||'<li>Chưa có món.</li>';
 }
